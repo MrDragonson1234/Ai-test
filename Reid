@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Mobile Cyberpunk NYC Game</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<style>
+    html, body { margin:0; padding:0; overflow:hidden; background:#000; }
+    #uiLayer {
+        position: absolute; top:0; left:0; width:100%; height:100%;
+        pointer-events:none;
+    }
+
+    /* Joystick */
+    #joystickBase, #joystickStick {
+        position:absolute;
+        width:120px; height:120px;
+        border-radius:50%;
+        background:rgba(255,255,255,0.15);
+        bottom:20px; left:20px;
+        pointer-events:auto;
+    }
+    #joystickStick {
+        width:60px; height:60px;
+        background:rgba(255,255,255,0.35);
+        left:50px; top:50px;
+    }
+
+    /* Buttons */
+    .button {
+        position:absolute;
+        width:80px; height:80px;
+        bottom:25px; right:25px;
+        border-radius:50%;
+        background:rgba(255,255,255,0.35);
+        pointer-events:auto;
+        display:flex;
+        justify-content:center;
+        align-items:center;
+        color:white;
+        font-weight:bold;
+        font-size:22px;
+    }
+    #jumpBtn { right:130px; }
+    #shootBtn { right:25px; }
+
+</style>
+</head>
+<body>
+
+<div id="uiLayer">
+    <div id="joystickBase"></div>
+    <div id="joystickStick"></div>
+
+    <div id="jumpBtn" class="button">⤒</div>
+    <div id="shootBtn" class="button">●</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.154.0/build/three.min.js"></script>
+
+<script>
+/* ---------------------------
+   SETUP SCENE
+----------------------------*/
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x000000, 200, 1400);
+
+const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.1, 2000);
+
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(window.devicePixelRatio);
+document.body.appendChild(renderer.domElement);
+
+/* LIGHTING */
+const hemi = new THREE.HemisphereLight(0x6666ff, 0x111122, 1.2);
+scene.add(hemi);
+const dir = new THREE.DirectionalLight(0xffffff, 1);
+dir.position.set(200,400,200);
+scene.add(dir);
+
+/* GROUND */
+const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(4000,4000),
+    new THREE.MeshPhongMaterial({color:0x111111})
+);
+ground.rotation.x = -Math.PI/2;
+scene.add(ground);
+
+/* ---------------------------
+   CYBERPUNK ANDROID PLAYER
+----------------------------*/
+function createAndroid() {
+    const android = new THREE.Group();
+
+    // Body
+    const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.2, 1, 4, 12),
+        new THREE.MeshStandardMaterial({
+            color:0x111122,
+            emissive:0x7700ff,
+            emissiveIntensity:0.6,
+            metalness:0.7,
+            roughness:0.3
+        })
+    );
+    android.add(body);
+
+    // Head (holographic faceplate)
+    const head = new THREE.Mesh(
+        new THREE.SphereGeometry(1,16,16),
+        new THREE.MeshStandardMaterial({
+            color:0x111111,
+            emissive:0x00ffff,
+            emissiveIntensity:1,
+            transparent:true,
+            opacity:0.7,
+            metalness:1,
+            roughness:0.1
+        })
+    );
+    head.position.y = 3;
+    android.add(head);
+
+    // Limbs (simple neon bones)
+    function limb(x,z) {
+        const l = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.3,0.3,3,8),
+            new THREE.MeshStandardMaterial({
+                emissive:0xff00ff,
+                emissiveIntensity:1,
+                color:0x222222
+            })
+        );
+        l.position.set(x,1.2,z);
+        return l;
+    }
+
+    android.add(limb(1,1));
+    android.add(limb(-1,1));
+    android.add(limb(1,-1));
+    android.add(limb(-1,-1));
+
+    return android;
+}
+
+const player = createAndroid();
+scene.add(player);
+
+player.position.set(0,2,50);
+
+/* CAMERA OFFSET (third person, medium distance) */
+const camOffset = new THREE.Vector3(0, 6, -12);
+
+/* ---------------------------
+   NYC BUILDINGS
+----------------------------*/
+function spawnBuildings() {
+    for (let i=0;i<140;i++){
+        const w = 20 + Math.random()*40;
+        const d = 20 + Math.random()*40;
+        const h = 80 + Math.random()*300;
+
+        const b = new THREE.Mesh(
+            new THREE.BoxGeometry(w,h,d),
+            new THREE.MeshStandardMaterial({
+                color:0x111111 + Math.random()*0x444444,
+                emissive: Math.random() < 0.2 ? 0x00aaff : 0x000000,
+                emissiveIntensity:0.6
+            })
+        );
+        const angle = Math.random()*Math.PI*2;
+        const radius = 200 + Math.random()*700;
+        b.position.set(Math.cos(angle)*radius, h/2, Math.sin(angle)*radius);
+
+        scene.add(b);
+    }
+}
+spawnBuildings();
+
+/* ---------------------------
+   COINS
+----------------------------*/
+const coins = [];
+function spawnCoins() {
+    for (let i=0;i<35;i++){
+        const c = new THREE.Mesh(
+            new THREE.TorusGeometry(1,0.3,8,24),
+            new THREE.MeshStandardMaterial({
+                color:0xffff00,
+                emissive:0xffaa00,
+                emissiveIntensity:1
+            })
+        );
+        const angle = Math.random()*Math.PI*2;
+        const dist = 150 + Math.random()*600;
+        c.position.set(Math.cos(angle)*dist, 2, Math.sin(angle)*dist);
+        scene.add(c);
+        coins.push(c);
+    }
+}
+spawnCoins();
+
+/* ---------------------------
+   MOVEMENT SYSTEM
+----------------------------*/
+let velocity = new THREE.Vector3();
+let direction = new THREE.Vector3();
+
+const speed = 18;
+const gravity = -30;
+let canJump = false;
+
+/* ---------------------------
+   JOYSTICK CONTROL
+----------------------------*/
+const joyBase = document.getElementById("joystickBase");
+const joyStick = document.getElementById("joystickStick");
+
+let joyActive = false;
+let joyOrigin = { x:0, y:0 };
+let joyVector = { x:0, y:0 };
+
+joyBase.addEventListener("touchstart", e => {
+    joyActive = true;
+    const t = e.touches[0];
+    joyOrigin.x = t.clientX;
+    joyOrigin.y = t.clientY;
+});
+
+joyBase.addEventListener("touchmove", e => {
+    if(!joyActive) return;
+    const t = e.touches[0];
+    const dx = t.clientX - joyOrigin.x;
+    const dy = t.clientY - joyOrigin.y;
+    const dist = Math.min(Math.sqrt(dx*dx + dy*dy), 50);
+
+    const angle = Math.atan2(dy, dx);
+    joyVector.x = Math.cos(angle) * (dist/50);
+    joyVector.y = Math.sin(angle) * (dist/50);
+
+    joyStick.style.transform = `translate(${dx}px,${dy}px)`;
+});
+
+joyBase.addEventListener("touchend", () => {
+    joyActive = false;
+    joyVector.x = 0;
+    joyVector.y = 0;
+    joyStick.style.transform = "translate(0px,0px)";
+});
+
+/* ---------------------------
+   CAMERA LOOK - SWIPE RIGHT SIDE
+----------------------------*/
+let lookActive = false;
+let lastX = 0;
+let yaw = 0;
+let pitch = 0;
+
+window.addEventListener("touchstart", e => {
+    const t = e.touches[0];
+    if (t.clientX > innerWidth*0.55) {
+        lookActive = true;
+        lastX = t.clientX;
+    }
+});
+
+window.addEventListener("touchmove", e => {
+    if (!lookActive) return;
+
+    const t = e.touches[0];
+    const dx = t.clientX - lastX;
+    lastX = t.clientX;
+
+    yaw -= dx * 0.005;
+});
+
+window.addEventListener("touchend", () => {
+    lookActive = false;
+});
+
+/* ---------------------------
+   JUMP + SHOOT BUTTONS
+----------------------------*/
+document.getElementById("jumpBtn").ontouchstart = () => {
+    if (canJump) {
+        velocity.y = 14;
+        canJump = false;
+    }
+};
+
+document.getElementById("shootBtn").ontouchstart = () => {
+    shoot();
+};
+
+/* ---------------------------
+   SHOOT SYSTEM
+----------------------------*/
+const bullets = [];
+
+function shoot() {
+    const b = new THREE.Mesh(
+        new THREE.SphereGeometry(0.3,8,8),
+        new THREE.MeshBasicMaterial({color:0xff4444})
+    );
+    const forward = new THREE.Vector3(
+        Math.sin(yaw),
+        0,
+        Math.cos(yaw)
+    ).normalize();
+
+    b.position.copy(player.position).add(new THREE.Vector3(0,3,0));
+    b.userData.velocity = forward.multiplyScalar(50);
+
+    scene.add(b);
+    bullets.push(b);
+}
+
+/* ---------------------------
+   MAIN LOOP
+----------------------------*/
+const clock = new THREE.Clock();
+
+function animate() {
+    const dt = Math.min(clock.getDelta(), 0.05);
+
+    /* Movement */
+    direction.set(joyVector.x, 0, -joyVector.y);
+    if (direction.lengthSq() > 0) direction.normalize();
+
+    // Convert joystick direction to world based on camera yaw
+    const angle = yaw;
+    const sin = Math.sin(angle);
+    const cos = Math.cos(angle);
+
+    const moveX = direction.x * cos - direction.z * sin;
+    const moveZ = direction.x * sin + direction.z * cos;
+
+    velocity.x = moveX * speed;
+    velocity.z = moveZ * speed;
+
+    velocity.y += gravity * dt;
+
+    // Apply movement
+    player.position.x += velocity.x * dt;
+    player.position.z += velocity.z * dt;
+    player.position.y += velocity.y * dt;
+
+    // Ground
+    if (player.position.y < 2) {
+        player.position.y = 2;
+        canJump = true;
+        velocity.y = 0;
+    }
+
+    // Rotate player
+    player.rotation.y = yaw;
+
+    /* Camera follow */
+    const camPos = player.position.clone().add(
+        camOffset.clone().applyAxisAngle(new THREE.Vector3(0,1,0), yaw)
+    );
+    camera.position.lerp(camPos, 0.15);
+    camera.lookAt(player.position.clone().add(new THREE.Vector3(0,3,0)));
+
+    /* Bullet movement */
+    bullets.forEach(b => {
+        b.position.add(b.userData.velocity.clone().multiplyScalar(dt));
+    });
+
+    /* Coin collection */
+    coins.forEach((c, i) => {
+        if (c && c.position.distanceTo(player.position) < 3) {
+            scene.remove(c);
+            coins.splice(i,1);
+        }
+    });
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(animate);
+}
+
+animate();
+</script>
+
+</body>
+</html>
